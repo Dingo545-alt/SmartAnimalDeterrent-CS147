@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deterrent Dashboard</title>
+<!-- MQTT over WebSockets -->
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+  :root { --bg:#f6f4ee; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e1d8;
+          --accent:#d9822b; --ok:#2e7d4f; --bad:#b3261e; --bar:#d9822b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16161a; --card:#1f1f24; --ink:#ececf0; --muted:#9a9aa3; --line:#2e2e35;
+            --accent:#f0a050; --ok:#5cc489; --bad:#ff6b5f; --bar:#f0a050; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.4rem; margin:4px 0 12px; }
+  h2 { font-size:1rem; margin:0 0 10px; color:var(--muted); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin:8px 0 2px; }
+  input, select { width:100%; padding:9px; border:1px solid var(--line); border-radius:8px;
+                  background:var(--bg); color:var(--ink); font-size:1rem; }
+  button { padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff;
+           font-size:1rem; font-weight:600; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--ink); border:1px solid var(--line); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
+  .row > * { flex:1; min-width:0; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.85rem; font-weight:600;
+          border:1px solid currentColor; margin-right:6px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .muted { color:var(--muted); }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .stat .v { font-size:1.5rem; font-weight:700; }
+  .stat .k { font-size:.8rem; color:var(--muted); }
+  .hour { display:grid; grid-template-columns:4.5em 1fr 2em; gap:8px; align-items:center; margin:3px 0; }
+  .hour .bar { height:12px; background:var(--bar); border-radius:3px; }
+  .hour .n { text-align:right; font-variant-numeric:tabular-nums; }
+  #log { font:12px/1.4 ui-monospace, Menlo, monospace; color:var(--muted); white-space:pre-wrap; margin:0; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Animal Deterrent</h1>
+
+  <!-- 1. Connect to EMQX Cloud -->
+  <section class="card" id="loginCard">
+    <h2>Connect to EMQX Cloud</h2>
+    <label for="host">Deployment address (Overview page)</label>
+    <input id="host" placeholder="abc123.ala.us-east-1.emqxsl.com" autocomplete="off">
+    <div class="row">
+      <div><label for="port">WSS port</label><input id="port" value="8084"></div>
+      <div><label for="team">Team ID</label><input id="team" value="T25"></div>
+    </div>
+    <label for="user">Username</label>
+    <input id="user" autocomplete="username">
+    <label for="pass">Password</label>
+    <input id="pass" type="password" autocomplete="current-password">
+    <p><button id="connectBtn">Connect</button></p>
+  </section>
+
+  <div id="app" hidden>
+    <!-- 2. Device status -->
+    <section class="card">
+      <span id="online" class="pill muted">device ?</span>
+      <span id="armed" class="pill muted">armed ?</span>
+      <span id="visit" class="pill bad" hidden>animal here now</span>
+      <p class="muted" style="margin:8px 0 0">Mode: <b id="mode">?</b> · device time <span id="devTime">?</span></p>
+    </section>
+
+    <!-- 3. Stats -->
+    <section class="card">
+      <h2>Visits per hour (today)</h2>
+      <div id="hours"><span class="muted">No visits yet today.</span></div>
+    </section>
+    <section class="card stats">
+      <div class="stat"><div class="v" id="dwell">–</div><div class="k">Avg dwell time</div></div>
+      <div class="stat"><div class="v" id="deterrents">–</div><div class="k">Deterrents fired</div></div>
+      <div class="stat"><div class="v" id="visits">–</div><div class="k">Total visits</div></div>
+      <div class="stat"><div class="v" id="last" style="font-size:1.05rem">–</div><div class="k">Last detected</div></div>
+      <div class="stat"><div class="v" id="temp">–</div><div class="k">Temperature</div></div>
+      <div class="stat"><div class="v" id="lux">–</div><div class="k">Light</div></div>
+    </section>
+
+    <!-- 4. Schedule -->
+    <section class="card">
+      <h2>Schedule</h2>
+      <div class="row">
+        <button data-cmd="ON">Always on</button>
+        <button data-cmd="OFF" class="secondary">Off</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="start">Armed from</label><select id="start"></select></div>
+        <div><label for="end">until</label><select id="end"></select></div>
+        <div><button id="schedBtn">Use schedule</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Activity</h2>
+      <pre id="log"></pre>
+      <p><button id="disconnectBtn" class="secondary">Disconnect</button></p>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let client = null, team = "T25";
+
+// Save fields except the password.
+const saved = ["host", "port", "team", "user"];
+try { saved.forEach((k) => { const v = localStorage.getItem("dash_" + k); if (v) $(k).value = v; }); } catch (e) {}
+
+function hourLabel(h) { return (h % 12 || 12) + (h < 12 ? " am" : " pm"); }
+for (let h = 0; h < 24; h++) {
+  $("start").add(new Option(hourLabel(h), h));
+  $("end").add(new Option(hourLabel(h), h));
+}
+$("start").value = 20; $("end").value = 6;
+
+function log(msg) {
+  const line = new Date().toLocaleTimeString() + "  " + msg + "\n";
+  $("log").textContent = (line + $("log").textContent).slice(0, 3000);
+}
+
+function setPill(el, text, good) {
+  el.textContent = text;
+  el.className = "pill " + (good ? "ok" : "bad");
+}
+
+function connect() {
+  const host = $("host").value.trim().replace(/^\w+:\/\//, "").replace(/[:/].*$/, "");
+  team = $("team").value.trim() || "T25";
+  if (!host || !$("user").value) { alert("Host and username are required."); return; }
+  try { saved.forEach((k) => localStorage.setItem("dash_" + k, $(k).value.trim())); } catch (e) {}
+
+  const url = "wss://" + host + ":" + $("port").value.trim() + "/mqtt";
+  client = mqtt.connect(url, {
+    username: $("user").value,
+    password: $("pass").value,
+    clientId: "dash-" + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 3000,
+  });
+  log("connecting to " + url);
+
+  client.on("connect", () => {
+    log("connected");
+    $("loginCard").hidden = true;
+    $("app").hidden = false;
+    client.subscribe(["iot/" + team + "/state", "iot/" + team + "/status"], { qos: 1 });
+  });
+  client.on("error", (err) => log("error: " + err.message));
+  client.on("close", () => log("connection closed"));
+  client.on("message", (topic, payload) => {
+    const text = payload.toString();
+    if (topic.endsWith("/status")) setPill($("online"), "device " + text, text === "online");
+    else if (topic.endsWith("/state")) {
+      try { render(JSON.parse(text)); } catch (e) { log("bad state JSON"); }
+    }
+  });
+}
+
+function render(s) {
+  setPill($("armed"), s.silenced ? "silenced (BOOT button)" : s.armed ? "armed" : "disarmed", s.armed && !s.silenced);
+  $("visit").hidden = !s.in_visit;
+  $("mode").textContent = s.mode === "schedule"
+    ? "schedule " + hourLabel(s.sched_start) + " – " + hourLabel(s.sched_end) : s.mode;
+  $("devTime").textContent = s.time;
+  $("dwell").textContent = s.avg_dwell_s.toFixed(1) + " s";
+  $("deterrents").textContent = s.deterrents;
+  $("visits").textContent = s.visits;
+  $("last").textContent = s.last_detected;
+  $("temp").textContent = s.temp_c === null ? "–" : s.temp_c + " °C";
+  $("lux").textContent = s.lux === null ? "–" : s.lux + " lux";
+
+  // One row per hour with visits
+  const max = Math.max(1, ...s.visits_by_hour);
+  const box = $("hours");
+  box.replaceChildren();
+  s.visits_by_hour.forEach((n, h) => {
+    if (!n) return;
+    const row = document.createElement("div");
+    row.className = "hour";
+    const label = document.createElement("span"); label.textContent = hourLabel(h);
+    const track = document.createElement("div");
+    const bar = document.createElement("div"); bar.className = "bar"; bar.style.width = (100 * n / max) + "%";
+    track.append(bar);
+    const num = document.createElement("span"); num.className = "n"; num.textContent = n;
+    row.append(label, track, num);
+    box.append(row);
+  });
+  if (!box.children.length) box.innerHTML = '<span class="muted">No visits yet today.</span>';
+}
+
+// Retained, so an offline device gets it on reconnect.
+function send(cmd) {
+  if (!client || !client.connected) { log("not connected"); return; }
+  client.publish("iot/" + team + "/cmd", cmd, { qos: 1, retain: true });
+  log("sent: " + cmd);
+}
+
+$("connectBtn").onclick = connect;
+$("pass").addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
+document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => send(b.dataset.cmd)));
+$("schedBtn").onclick = () => send("SCHEDULE " + $("start").value + " " + $("end").value);
+$("disconnectBtn").onclick = () => {
+  if (client) client.end();
+  $("pass").value = "";
+  $("app").hidden = true;
+  $("loginCard").hidden = false;
+};
+</script>
+</body>
+</html>

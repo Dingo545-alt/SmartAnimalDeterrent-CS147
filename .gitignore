@@ -1,0 +1,10 @@
+.pio/
+.vscode/
+__pycache__/
+# Event logs
+logs/
+# Local secret notes
+secrets*.txt
+*.local
+# Security notes (local only)
+SECURITY_REPORT.md
