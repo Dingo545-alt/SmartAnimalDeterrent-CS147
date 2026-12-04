@@ -272,11 +272,15 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
 
 // ---------------- Deterrent: LED + two-tone siren (non-blocking) ----------------
 
+void setLeds(bool on) {
+  for (uint8_t pin : IoTPins::LEDS) digitalWrite(pin, on ? HIGH : LOW);
+}
+
 void startSiren() {
   sirenOn = true;
   sirenStartMs = millis();
   sirenFreq = 0;
-  digitalWrite(IoTPins::LED, HIGH);
+  setLeds(true);
 }
 
 void updateSiren() {
@@ -285,7 +289,7 @@ void updateSiren() {
   if (elapsed >= DETER_MS) {
     sirenOn = false;
     noTone(IoTPins::BUZZER);
-    digitalWrite(IoTPins::LED, LOW);
+    setLeds(false);
     return;
   }
   const int freq = ((elapsed / 250) % 2) ? 3000 : 2000;   // swap every 250 ms
@@ -633,8 +637,8 @@ void setup() {
   iotInitSPI();
   oledOk = iotInitDisplay();
 
-  pinMode(IoTPins::LED, OUTPUT);
-  digitalWrite(IoTPins::LED, LOW);
+  for (uint8_t pin : IoTPins::LEDS) pinMode(pin, OUTPUT);
+  setLeds(false);
   pinMode(IoTPins::PIR, INPUT);
   pinMode(IoTPins::CAM_DETECT, INPUT_PULLDOWN);
   pinMode(IoTPins::BOOT_BUTTON, INPUT_PULLUP);

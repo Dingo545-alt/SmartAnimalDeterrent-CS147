@@ -6,6 +6,9 @@
 namespace IoTPins {
   // Outputs
   constexpr uint8_t LED        = 2;    // red LED + onboard LED
+  constexpr uint8_t LED2       = 15;   // extra LED
+  constexpr uint8_t LED3       = 4;    // extra LED
+  constexpr uint8_t LEDS[]     = {LED, LED2, LED3};   // all light together
   constexpr uint8_t BUZZER     = 27;   // passive buzzer
 
   // Digital inputs

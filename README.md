@@ -1,6 +1,6 @@
 # CS147 Project: Smart Animal Deterrent
 
-An ESP32 watches for an animal. When it sees one, it flashes an LED and sounds a buzzer, then sends
+An ESP32 watches for an animal. When it sees one, it lights three LEDs and sounds a buzzer, then sends
 stats to the cloud (EMQX). A web dashboard shows the stats and lets you set when the device is on.
 
 ```
@@ -25,7 +25,7 @@ PIR, vibration, temp, light ─┘   │
 |---|---|
 | BMP280 (temp), MPU6050 (vibration), BH1750 (light) | I2C: SDA 21, SCL 22 |
 | PIR motion sensor | 26 (power it from 5 V / VIN, wait ~60 s after power-on) |
-| Red LED | 2 |
+| LEDs (each with a 220–330 Ω resistor to GND) | 2, 15, 4 |
 | Buzzer | 27 |
 | OLED screen | SCK 18, MOSI 23, CS 5, DC 16, RST 17 |
 | ESP32-CAM (later) | 25 (HIGH = animal) |
@@ -61,7 +61,7 @@ Open `dashboard/index.html` in a browser. Enter the EMQX address, port `8084`, t
 
 - **Visit:** starts when the camera sees the animal. Motion or vibration keeps it going. It ends 5 s after
   the last sign. The time in between is the dwell time.
-- **Deterrent:** LED + siren for 3 s at the start of each visit, if the device is armed.
+- **Deterrent:** LEDs + siren for 3 s at the start of each visit, if the device is armed.
 - **Armed:** `ON` = always, `OFF` = never, `SCHEDULE 20 6` = 8 pm to 6 am.
 - **Silence:** hold the **BOOT** button for 3 s to turn off the deterrent for 30 min. This is logged
   and shown on the dashboard and OLED.
