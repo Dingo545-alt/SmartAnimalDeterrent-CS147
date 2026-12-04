@@ -51,9 +51,14 @@ Type `SCAN` in the Serial Monitor to check the I2C sensors are found.
 pip install -r laptop/requirements.txt
 python laptop/bridge.py --port /dev/cu.usbserial-0001   # find your port with: pio device list
 ```
-Close the Serial Monitor first. Press **d** to fake a detection, **q** to quit.
-Events are saved to `logs/events.csv`. `detect_animal()` looks for flies: small dark spots that move. Big movement (a person) is ignored.
-Tune the `FLY_*`, `DARK_DELTA` and `CHANGE_THRESHOLD` values at the top of `laptop/bridge.py`.
+Close the Serial Monitor first. Leave out `--port` to test the camera without the ESP32.
+Keys: **c** = calibrate colour, **d** = fake detection, **q** = quit. Events are saved to `logs/events.csv`.
+
+Pick the detector with `--mode`:
+- `color` (default): looks for a brightly coloured object, like a ball or a sticker on a fingertip. Hold it in the
+  centre box and press **c** to use its colour. Tune `COLOR_MIN_AREA` if it misses or fires on noise.
+- `fly`: looks for small dark spots that move. Big movement (a person) is ignored.
+  Tune the `FLY_*`, `DARK_DELTA` and `CHANGE_THRESHOLD` values at the top of `laptop/bridge.py`.
 
 **4. Dashboard**
 Open `dashboard/index.html` in a browser. Enter the EMQX address, port `8084`, team ID, username and password.
