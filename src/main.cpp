@@ -29,7 +29,8 @@ constexpr uint32_t STATE_PERIOD_MS  = 10000;    // publish state every 10 s
 constexpr uint32_t VIB_SAMPLE_MS    = 50;       // 20 Hz
 constexpr float    VIB_THRESHOLD    = 1.5f;     // m/s^2 jump = vibration
 constexpr uint32_t VISIT_END_MS     = 5000;     // visit ends 5 s after last sign
-constexpr uint32_t DETER_MS         = 3000;     // siren length
+constexpr uint32_t DETER_MS         = 3000;     // shortest siren
+constexpr uint32_t MOTION_HOLD_MS   = 1500;     // siren stays on this long after the camera's last detection
 constexpr uint32_t DISPLAY_MS       = 1000;     // OLED refresh
 constexpr uint32_t SILENCE_MS       = 30UL * 60 * 1000;   // BOOT silence lasts 30 min
 
@@ -83,7 +84,7 @@ float dwellTotalS = 0;
 String lastDetected = "never";
 
 bool inVisit = false, visitDeterred = false;
-uint32_t visitStartMs = 0, lastPresenceMs = 0;
+uint32_t visitStartMs = 0, lastPresenceMs = 0, lastCameraMs = 0;
 
 bool sirenOn = false;
 uint32_t sirenStartMs = 0;
@@ -286,7 +287,8 @@ void startSiren() {
 void updateSiren() {
   if (!sirenOn) return;
   const uint32_t elapsed = millis() - sirenStartMs;
-  if (elapsed >= DETER_MS) {
+  const bool motion = millis() - lastCameraMs < MOTION_HOLD_MS;
+  if (elapsed >= DETER_MS && (!motion || !isArmed())) {   // play while the camera sees motion
     sirenOn = false;
     noTone(IoTPins::BUZZER);
     setLeds(false);
@@ -330,6 +332,7 @@ void fireDeterrent() {
 // Animal seen. source = "laptop" (Serial DETECT) or "esp32cam" (pin).
 void onCameraDetection(const char* source) {
   lastPresenceMs = millis();
+  lastCameraMs = lastPresenceMs;
   lastDetected = timeText("%b %d %I:%M %p");
   if (inVisit) return;                          // already in a visit
 
@@ -388,7 +391,15 @@ void pollSensors() {
 }
 
 void updateVisit() {
-  if (!inVisit || millis() - lastPresenceMs < VISIT_END_MS) return;
+  if (!inVisit) return;
+  if (millis() - lastPresenceMs < VISIT_END_MS) {
+    // Camera sees motion again after a pause: siren back on
+    if (!sirenOn && millis() - lastCameraMs < MOTION_HOLD_MS && isArmed()) {
+      fireDeterrent();
+      stateDirty = true;
+    }
+    return;
+  }
   inVisit = false;
   const float dwellS = (lastPresenceMs - visitStartMs) / 1000.0f;
   dwellTotalS += dwellS;

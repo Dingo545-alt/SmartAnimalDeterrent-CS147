@@ -8,3 +8,5 @@ secrets*.txt
 *.local
 # Security notes (local only)
 SECURITY_REPORT.md
+# Python virtualenv
+.venv/

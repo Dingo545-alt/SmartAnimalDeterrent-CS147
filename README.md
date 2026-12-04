@@ -52,7 +52,8 @@ pip install -r laptop/requirements.txt
 python laptop/bridge.py --port /dev/cu.usbserial-0001   # find your port with: pio device list
 ```
 Close the Serial Monitor first. Press **d** to fake a detection, **q** to quit.
-Events are saved to `logs/events.csv`. The real animal detection goes in `detect_animal()` (not done yet).
+Events are saved to `logs/events.csv`. `detect_animal()` looks for flies: small dark spots that move. Big movement (a person) is ignored.
+Tune the `FLY_*`, `DARK_DELTA` and `CHANGE_THRESHOLD` values at the top of `laptop/bridge.py`.
 
 **4. Dashboard**
 Open `dashboard/index.html` in a browser. Enter the EMQX address, port `8084`, team ID, username and password.
@@ -61,7 +62,7 @@ Open `dashboard/index.html` in a browser. Enter the EMQX address, port `8084`, t
 
 - **Visit:** starts when the camera sees the animal. Motion or vibration keeps it going. It ends 5 s after
   the last sign. The time in between is the dwell time.
-- **Deterrent:** LEDs + siren for 3 s at the start of each visit, if the device is armed.
+- **Deterrent:** LEDs + siren while the camera sees motion (at least 3 s), if the device is armed.
 - **Armed:** `ON` = always, `OFF` = never, `SCHEDULE 20 6` = 8 pm to 6 am.
 - **Silence:** hold the **BOOT** button for 3 s to turn off the deterrent for 30 min. This is logged
   and shown on the dashboard and OLED.
